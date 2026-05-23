@@ -1,0 +1,9 @@
+/* JobsmaticAI content script — minimal styles for injected badge only */
+#jmai-badge {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  transition: opacity 0.2s, transform 0.1s !important;
+}
+#jmai-badge:hover {
+  opacity: 0.9 !important;
+  transform: scale(1.02) !important;
+}

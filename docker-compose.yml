@@ -1,0 +1,149 @@
+# ================================================================
+# docker-compose.yml — JobsmaticAI LOCAL DEVELOPMENT STACK
+# Use: docker compose up
+#
+# This file is for LOCAL DEVELOPMENT only.
+# For cloud VM production, use: cloud/vm/docker-compose.cloud.yml
+#
+# [CLOUD VM MIGRATION]
+# When you are ready to migrate to a VM:
+#   1. Copy cloud/vm/docker-compose.cloud.yml to your server
+#   2. Set DEPLOYMENT_MODE=cloud in /etc/jobsmaticai/.env
+#   3. Run: docker compose -f docker-compose.cloud.yml up -d
+#   The local docker-compose.yml (this file) remains for dev use only.
+# ================================================================
+version: "3.9"
+
+services:
+
+  # ── Local agent ─────────────────────────────────────────────
+  # Dev only. In production, the agent runs natively on the user's laptop.
+  # [CLOUD VM] Use cloud/vm/docker-compose.cloud.yml instead.
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: jobsmaticai-agent
+    ports:
+      - "7432:7432"
+    volumes:
+      - agent_data:/root/.jobsmaticai
+      - ./agent/app:/app/app        # live code reload in dev
+    environment:
+      - DEV_MODE=true
+      - DEPLOYMENT_MODE=local
+      - OLLAMA_HOST=http://ollama:11434
+      # [CLOUD VM] DEPLOYMENT_MODE=cloud
+      # [CLOUD VM] OLLAMA_HOST=http://ollama:11434  (same — docker network)
+    depends_on:
+      - ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7432/health"]
+      interval: 30s
+      retries: 3
+
+  # ── Ollama — local LLM ───────────────────────────────────────
+  # Same in local dev and on cloud VM (if VM has GPU, add deploy.resources below)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: jobsmaticai-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+    # [CLOUD VM — GPU] Uncomment the block below for NVIDIA GPU support:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # ── Cloud API proxy ─────────────────────────────────────────
+  # Thin stateless proxy for JSearch API key + user registry.
+  # In production this runs on Render (free tier).
+  # [CLOUD VM] Can also run as a container on the same VM.
+  cloud-api:
+    build:
+      context: ./cloud/api
+    container_name: jobsmaticai-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./cloud/api/.env
+    restart: unless-stopped
+    # [CLOUD VM] ports: ["127.0.0.1:8000:8000"]  # internal only behind nginx
+
+  # ── Frontend dev server ──────────────────────────────────────
+  # In production this runs on Vercel (free tier).
+  # [CLOUD VM] Can also run as a static build served by nginx.
+  frontend:
+    image: node:20-alpine
+    container_name: jobsmaticai-frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./cloud/frontend:/app
+    environment:
+      - NEXT_PUBLIC_AGENT_URL=https://localhost:7432
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      # [CLOUD VM] NEXT_PUBLIC_AGENT_URL=https://api.jobsmaticai.com
+      # [CLOUD VM] NEXT_PUBLIC_API_URL=https://api.jobsmaticai.com
+    restart: unless-stopped
+
+  # ── Redis — COMMENTED OUT (not needed for local dev) ─────────
+  # Uncomment when CACHE_BACKEND=redis or SCHEDULER_MODE=celery
+  # [CLOUD VM] This service runs by default in docker-compose.cloud.yml
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: jobsmaticai-redis
+  #   ports:
+  #     - "127.0.0.1:6379:6379"
+  #   command: redis-server --requirepass your-local-dev-password
+  #   volumes:
+  #     - redis_data:/data
+  #   restart: unless-stopped
+
+  # ── Celery worker — COMMENTED OUT (not needed for local dev) ─
+  # Uncomment when SCHEDULER_MODE=celery (auto-enabled in cloud mode)
+  # [CLOUD VM] This service runs by default in docker-compose.cloud.yml
+  # worker:
+  #   build:
+  #     context: ./agent
+  #     dockerfile: Dockerfile
+  #   container_name: jobsmaticai-worker
+  #   command: celery -A app.workers.celery_app worker --loglevel=info
+  #   environment:
+  #     - DEPLOYMENT_MODE=cloud
+  #   env_file:
+  #     - ~/.jobsmaticai/.env
+  #   depends_on:
+  #     - redis
+  #   restart: unless-stopped
+
+  # ── Postgres — COMMENTED OUT (using SQLite locally) ──────────
+  # Uncomment when DB_BACKEND=postgres
+  # [CLOUD VM] Recommended to use Neon/Supabase instead of self-hosting.
+  # postgres:
+  #   image: postgres:16-alpine
+  #   container_name: jobsmaticai-postgres
+  #   ports:
+  #     - "127.0.0.1:5432:5432"
+  #   environment:
+  #     - POSTGRES_USER=jobsmatic
+  #     - POSTGRES_PASSWORD=your-local-dev-password
+  #     - POSTGRES_DB=jobsmaticai
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
+volumes:
+  agent_data:
+  ollama_models:
+  # redis_data:     # uncomment with redis service
+  # postgres_data:  # uncomment with postgres service

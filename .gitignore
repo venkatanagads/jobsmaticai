@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.local
+*.key
+*.p12
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+.next/
+out/
+
+# SQLite DB (stays on user's machine)
+*.db
+*.db-shm
+*.db-wal
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+
+# Playwright
+playwright-report/
+test-results/
